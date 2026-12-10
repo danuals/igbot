@@ -34,10 +34,16 @@ class IG:
             raise IGError(f"login failed {r.status_code}: {r.text}")
         self.s.headers["CST"] = r.headers["CST"]
         self.s.headers["X-SECURITY-TOKEN"] = r.headers["X-SECURITY-TOKEN"]
-        current = r.json().get("currentAccountId")
+        info = r.json()
+        current = info.get("currentAccountId")
+        ids = [a.get("accountId") for a in info.get("accounts", [])]
         if self.account_id and current != self.account_id:
-            self._req("PUT", "/session", 1, json={"accountId": self.account_id, "defaultAccount": False})
-        log.info("logged in to IG (%s), account %s", self.base, self.account_id or current)
+            if ids and self.account_id not in ids:
+                raise IGError(f"IG_ACCOUNT_ID {self.account_id} not found; your accounts: {', '.join(ids)}")
+            self._req("PUT", "/session", 1, retry=False,
+                      json={"accountId": self.account_id, "defaultAccount": False})
+            # switching account issues new tokens
+        log.info("logged in to IG (%s), account %s (was %s)", self.base, self.account_id or current, current)
 
     def _req(self, method, path, version, retry=True, headers=None, **kw):
         h = {"Version": str(version)}
@@ -50,8 +56,8 @@ class IG:
                 log.warning("network error %s %s: %s", method, path, e)
                 time.sleep(2 + attempt * 3)
                 continue
-            if r.status_code == 401 and retry:
-                log.info("session expired, logging in again")
+            if r.status_code == 401 and retry and "token" in r.text.lower():
+                log.info("session expired (%s), logging in again", r.text)
                 self.login()
                 return self._req(method, path, version, retry=False, headers=headers, **kw)
             if r.status_code >= 500:
@@ -59,6 +65,9 @@ class IG:
                 continue
             if r.status_code >= 400:
                 raise IGError(f"{method} {path} -> {r.status_code}: {r.text}")
+            for hdr in ("CST", "X-SECURITY-TOKEN"):
+                if r.headers.get(hdr):
+                    self.s.headers[hdr] = r.headers[hdr]
             return r.json() if r.content else {}
         raise IGError(f"{method} {path} failed after retries")
 

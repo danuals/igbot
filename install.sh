@@ -18,7 +18,7 @@ command -v pct >/dev/null || { echo "Run this on the Proxmox host (pct not found
 
 say "Finding Debian template"
 pveam update >/dev/null || true
-TEMPLATE=$(pveam available --section system | awk '{print $2}' | grep -E '^debian-1[2-9]-standard' | sort -V | tail -1)
+TEMPLATE=$(pveam available --section system | awk '{print $2}' | grep -E '^debian-1[2-9]-standard' | grep "_$(dpkg --print-architecture)\.tar" | sort -V | tail -1)
 [ -n "$TEMPLATE" ] || { echo "No Debian template found"; exit 1; }
 if ! pveam list "$TSTORE" | grep -q "$TEMPLATE"; then
   say "Downloading $TEMPLATE"
@@ -60,7 +60,7 @@ User=igbot
 WorkingDirectory=/opt/igbot
 ExecStart=/opt/igbot/venv/bin/python -u main.py run
 Restart=always
-RestartSec=30
+RestartSec=300
 
 [Install]
 WantedBy=multi-user.target
