@@ -17,6 +17,7 @@ class IG:
         self.base = ("https://demo-api.ig.com/gateway/deal" if acc_type.upper() == "DEMO"
                      else "https://api.ig.com/gateway/deal")
         self.username, self.password, self.account_id = username, password, account_id
+        self._last_login = 0.0
         self.s = requests.Session()
         self.s.headers.update({
             "X-IG-API-KEY": api_key,
@@ -26,6 +27,7 @@ class IG:
 
     # ---- session -------------------------------------------------------------------
     def login(self):
+        self._last_login = time.time()
         self.s.headers.pop("CST", None)
         self.s.headers.pop("X-SECURITY-TOKEN", None)
         r = self.s.post(self.base + "/session", headers={"Version": "2"}, timeout=20,
@@ -57,6 +59,12 @@ class IG:
                 time.sleep(2 + attempt * 3)
                 continue
             if r.status_code == 401 and retry and "token" in r.text.lower():
+                if time.time() - self._last_login < 600:
+                    # tokens rejected again soon after logging in: almost always another login
+                    # (a second copy of the bot, or `main.py check` while the service runs).
+                    # Re-logging in here would just kick the other one out, back and forth.
+                    raise IGError(f"{method} {path} -> 401: {r.text} (session replaced by another "
+                                  "login - is the igbot service running at the same time?)")
                 log.info("session expired (%s), logging in again", r.text)
                 self.login()
                 return self._req(method, path, version, retry=False, headers=headers, **kw)

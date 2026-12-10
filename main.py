@@ -13,6 +13,8 @@ import logging
 import math
 import os
 import sqlite3
+import shutil
+import subprocess
 import sys
 import time
 from datetime import datetime, timedelta, timezone, date
@@ -424,6 +426,10 @@ def main():
         sys.exit("Set IG_API_KEY, IG_USERNAME and IG_PASSWORD in .env first.")
     ig = IG(cfg.api_key, cfg.username, cfg.password, cfg.acc_type, cfg.account_id)
     cmd = sys.argv[1] if len(sys.argv) > 1 else "run"
+    if cmd != "run" and shutil.which("systemctl") and subprocess.run(
+            ["systemctl", "is-active", "--quiet", "igbot"]).returncode == 0:
+        sys.exit("The igbot service is running, and a second login would log it out.\n"
+                 "Stop it first:  systemctl stop igbot   (start again: systemctl start igbot)")
 
     if cmd == "accounts":
         ig.login()
